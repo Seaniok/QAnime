@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-BG = Path(__file__).resolve().parents[2] / "resources" / "killua.jpg"
+BG = Path(__file__).resolve().parents[1] / "resources" / "killua.jpg"
 ACCENT = QColor("#6c5ce7")
 
 

@@ -1,5 +1,32 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
 [project]
-name = "QAnime"
+name = "qanime"
+version = "0.1.0"
+description = "Search for an anime, pick an episode, and watch it in mpv."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.9"
+dependencies = [
+    "PySide6",
+    "requests",
+    "beautifulsoup4",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+
+[project.gui-scripts]
+qanime = "qanime.qt_ui.main:main"
+
+[tool.setuptools.packages.find]
+include = ["qanime*"]
+
+[tool.setuptools.package-data]
+qanime = ["resources/*.jpg"]
+"qanime.qt_ui" = ["style.qss"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

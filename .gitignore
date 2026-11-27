@@ -88,3 +88,7 @@ env/
 .venv/
 __pycache__/
 .vscode/
+# packaging
+*.egg-info/
+build/
+dist/
