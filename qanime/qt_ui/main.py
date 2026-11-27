@@ -1,3 +1,4 @@
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -14,6 +15,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMainWindow,
+    QMessageBox,
     QPushButton,
     QStackedWidget,
     QVBoxLayout,
@@ -25,6 +27,11 @@ from qanime.qt_ui.landing import LandingPage
 from qanime.qt_ui.workers import run_async
 
 THUMB = QSize(140, 200)
+
+MPV_INSTALL = {
+    "darwin": "brew install mpv",
+    "win32": "winget install mpv",
+}.get(sys.platform, "sudo apt install mpv  (or your distro's package manager)")
 
 
 def _placeholder() -> QPixmap:
@@ -280,4 +287,12 @@ def main():
         app.setStyleSheet(qss.read_text(encoding="utf-8"))
     window = MainWindow()
     window.show()
+    if shutil.which("mpv") is None:
+        QMessageBox.warning(
+            window,
+            "mpv not found",
+            "QAnime plays episodes in mpv, but it isn't installed or isn't on your PATH.\n\n"
+            f"Install it with:\n    {MPV_INSTALL}\n\n"
+            "You can still search and browse; playback will work once mpv is installed.",
+        )
     sys.exit(app.exec())
