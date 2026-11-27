@@ -38,20 +38,35 @@ Inspired by [ani-cli](https://github.com/pystardust/ani-cli).
 
 ## Quick start
 
-You need Python 3.9+ and [mpv](https://mpv.io/) on your `PATH`.
+You need [mpv](https://mpv.io/) for playback: `brew install mpv` (macOS), `winget install mpv` (Windows) or `sudo apt install mpv` (Linux). QAnime tells you on startup if it can't find it.
+
+Then install QAnime with one command, using [uv](https://docs.astral.sh/uv/) (recommended) or [pipx](https://pipx.pypa.io/):
+
+```bash
+uv tool install git+https://github.com/Seaniok/QAnime
+# or: pipx install git+https://github.com/Seaniok/QAnime
+```
+
+and run it:
+
+```bash
+qanime
+```
+
+uv handles Python and the virtual environment for you. To update later, run `uv tool upgrade qanime`.
+
+Just want to try it without installing? `uvx --from git+https://github.com/Seaniok/QAnime qanime`
+
+### Developing
 
 ```bash
 git clone https://github.com/Seaniok/QAnime.git
 cd QAnime
-
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\Activate.ps1
-
-pip install -r requirements.txt
-python -m qanime
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
+qanime            # or: python -m qanime
+pytest
 ```
-
-Install mpv with `brew install mpv` (macOS), `winget install mpv` (Windows) or `sudo apt install mpv` (Linux). Check it with `mpv --version`.
 
 ### Using it
 
@@ -92,14 +107,14 @@ QAnime/
 │   ├── __main__.py        # entry point: python -m qanime
 │   ├── anime_scrape.py    # all scraping and decoding logic
 │   ├── config.py          # base URL, endpoints, User-Agent
+│   ├── resources/         # background image
 │   └── qt_ui/
 │       ├── main.py        # main window: results, episodes, mpv launch
 │       ├── landing.py     # start page with the search box
 │       ├── workers.py     # background threads for network calls
 │       └── style.qss      # theme
-├── resources/             # background image
 ├── docs/screenshots/      # images used in this README
-└── requirements.txt
+└── pyproject.toml         # dependencies and the `qanime` command
 ```
 
 ### Configuration
@@ -121,8 +136,8 @@ Scrapers depend on a site's exact markup and API. **If the site changes its doma
 
 | Problem | Likely cause / fix |
 |---|---|
-| `mpv not found on PATH` in the status bar | mpv isn't installed or isn't on `PATH` |
-| `ModuleNotFoundError` | Run `pip install -r requirements.txt` inside your virtual environment |
+| "mpv not found" on startup or in the status bar | mpv isn't installed or isn't on `PATH`; install it and restart QAnime |
+| `ModuleNotFoundError` | Reinstall with `uv tool install --force git+https://github.com/Seaniok/QAnime`, or `pip install -e .` in your dev venv |
 | Search returns nothing | Site is down, blocked in your region, or the domain in `config.py` changed |
 | `No stream found` / `No m3u8 link` | The server/embed format changed, or that episode has no `sub` stream |
 | Video opens but won't play | The Referer or stream host changed; check the embed URL logic |
