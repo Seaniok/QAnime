@@ -1,7 +1,7 @@
 /* Palette: ink #131415, panel #1a1b1d, line #2b2d30, text #e7e4dd,
    muted #8c8e92, accent amber #d9a441 */
 * {
-    font-family: -apple-system, "Segoe UI", "Helvetica Neue", sans-serif;
+    font-family: "Helvetica Neue", "Segoe UI", Arial;
     font-size: 13px;
     color: #e7e4dd;
 }
