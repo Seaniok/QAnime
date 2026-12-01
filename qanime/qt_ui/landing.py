@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-BG = Path(__file__).resolve().parents[1] / "resources" / "killua.jpg"
+BG = Path(__file__).resolve().parents[1] / "resources" / "zangetsu.jpg"
 ACCENT = QColor("#6c5ce7")
 SHELF_THUMB = QSize(88, 125)
 # Rows shown on the start page; add ("popular", "All-time popular") for a second row.
