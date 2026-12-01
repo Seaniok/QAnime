@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qanime"
-version = "0.1.0"
+version = "0.2.0"
 description = "Search for an anime, pick an episode, and watch it in mpv."
 readme = "README.md"
 license = { file = "LICENSE" }
