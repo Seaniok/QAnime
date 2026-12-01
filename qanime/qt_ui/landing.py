@@ -40,6 +40,16 @@ def _caption(card: dict) -> str:
     return html.escape(card["title"]) + extra
 
 
+def _dimmed(pm: QPixmap, alpha: int = 150) -> QPixmap:
+    """Darken a sharp image (the start image) so its lines don't fight the text.
+    Blurred banners don't need this; the shared overlay in paintEvent is enough for them."""
+    out = QPixmap(pm)
+    p = QPainter(out)
+    p.fillRect(out.rect(), QColor(19, 20, 21, alpha))
+    p.end()
+    return out
+
+
 def _blur(pm: QPixmap) -> QPixmap:
     """Cheap, strong blur: shrink to a few dozen pixels, then smoothly scale back up."""
     smooth = Qt.TransformationMode.SmoothTransformation
@@ -57,6 +67,8 @@ def _cover(pm: QPixmap) -> QPixmap:
 
 class Shelf(QListWidget):
     """One horizontal, scrollable row of posters."""
+
+    mouseLeft = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent, objectName="shelf")
@@ -80,6 +92,10 @@ class Shelf(QListWidget):
         bar.setValue(bar.value() - (d.y() if abs(d.y()) > abs(d.x()) else d.x()))
         ev.accept()
 
+    def leaveEvent(self, ev):
+        super().leaveEvent(ev)
+        self.mouseLeft.emit()
+
 
 class LandingPage(QWidget):
     searchRequested = Signal(str)
@@ -88,9 +104,10 @@ class LandingPage(QWidget):
         super().__init__(parent)
         self._played = False
 
-        # Backdrop: starts as the bundled image, then cross-fades to blurred
-        # AniList banners (first trending title, then whichever poster is hovered).
-        self._bd = QPixmap(str(BG)) if BG.exists() else QPixmap()
+        # Backdrop: the bundled start image; hovering a poster cross-fades to that
+        # anime's blurred AniList banner, leaving the row fades back to the start image.
+        self._home = _dimmed(QPixmap(str(BG))) if BG.exists() else QPixmap()
+        self._bd = self._home
         self._bd_prev = QPixmap()
         self._fit = self._fit_prev = QPixmap()
         self._t = 1.0  # cross-fade progress, 0 = previous image, 1 = current
@@ -139,6 +156,7 @@ class LandingPage(QWidget):
             shelf = Shelf()
             shelf.itemClicked.connect(self._shelf_clicked)
             shelf.itemEntered.connect(self._shelf_hovered)
+            shelf.mouseLeft.connect(self._left_row)
             sec.addWidget(shelf)
             self.shelves[key] = shelf
         # Names the hovered poster; fixed height so the layout never jumps.
@@ -183,12 +201,13 @@ class LandingPage(QWidget):
                 if card.get("poster"):
                     load_poster(card["poster"], lambda pm, it=item: it.setIcon(QIcon(_cover(pm))))
         self.sections.setVisible(any(s.count() for s in self.shelves.values()))
-        first = next((c for k, _ in SECTIONS for c in data.get(k, [])), None)
-        if first:
-            self.caption.setText(_caption(first))
-            if first.get("backdrop"):
-                self._want = first["backdrop"]
-                self._show_wanted()
+
+    def _left_row(self):
+        """Mouse left the row: clear the caption and fade back to the start image."""
+        self.caption.clear()
+        self._hover_timer.stop()
+        self._want = None
+        self._set_backdrop(self._home)
 
     # --- backdrop + caption ---
     def _shelf_hovered(self, item):
