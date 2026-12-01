@@ -8,7 +8,7 @@ import requests
 
 API = "https://graphql.anilist.co"
 
-_FIELDS = "title { romaji english } coverImage { large } averageScore"
+_FIELDS = "title { romaji english } coverImage { large extraLarge } bannerImage averageScore"
 QUERY = f"""
 query ($n: Int) {{
   trending: Page(perPage: $n) {{
@@ -25,9 +25,12 @@ def _to_card(media: dict) -> dict:
     title = media.get("title") or {}
     # English titles match the streaming site's search better; romaji as fallback.
     name = title.get("english") or title.get("romaji") or ""
+    cover = media.get("coverImage") or {}
     return {
         "title": name,
-        "poster": (media.get("coverImage") or {}).get("large"),
+        "poster": cover.get("large"),
+        # Wide image for the start-page backdrop; a big cover works too once blurred.
+        "backdrop": media.get("bannerImage") or cover.get("extraLarge") or cover.get("large"),
         "score": media.get("averageScore"),
     }
 

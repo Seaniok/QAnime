@@ -7,6 +7,7 @@ from PySide6.QtCore import (
     QSize,
     Qt,
     QTimer,
+    QVariantAnimation,
     Signal,
 )
 from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPixmap
@@ -26,6 +27,13 @@ ACCENT = QColor("#6c5ce7")
 SHELF_THUMB = QSize(88, 125)
 # Rows shown on the start page; add ("popular", "All-time popular") for a second row.
 SECTIONS = (("trending", "Trending now"),)
+BACKDROP_ROLE = Qt.ItemDataRole.UserRole + 1
+
+
+def _blur(pm: QPixmap) -> QPixmap:
+    """Cheap, strong blur: shrink to a few dozen pixels, then smoothly scale back up."""
+    smooth = Qt.TransformationMode.SmoothTransformation
+    return pm.scaledToWidth(48, smooth).scaledToWidth(160, smooth).scaledToWidth(640, smooth)
 
 
 def _cover(pm: QPixmap) -> QPixmap:
@@ -53,6 +61,7 @@ class Shelf(QListWidget):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setFixedHeight(self.gridSize().height() + 4)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setMouseTracking(True)  # needed for itemEntered (hover)
 
     def wheelEvent(self, ev):
         # Let a normal (vertical) mouse wheel scroll the row sideways.
@@ -67,9 +76,22 @@ class LandingPage(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._bg = QPixmap(str(BG)) if BG.exists() else QPixmap()
-        self._scaled = QPixmap()
         self._played = False
+
+        # Backdrop: starts as the bundled image, then cross-fades to blurred
+        # AniList banners (first trending title, then whichever poster is hovered).
+        self._bd = QPixmap(str(BG)) if BG.exists() else QPixmap()
+        self._bd_prev = QPixmap()
+        self._fit = self._fit_prev = QPixmap()
+        self._t = 1.0  # cross-fade progress, 0 = previous image, 1 = current
+        self._fade = QVariantAnimation(self, startValue=0.0, endValue=1.0, duration=600,
+                                       easingCurve=QEasingCurve.Type.OutCubic)
+        self._fade.valueChanged.connect(self._on_fade)
+        self._blurred = {}  # url -> blurred pixmap
+        self._want = None   # backdrop url that should be shown
+        self._load = None   # loader passed in by set_sections
+        self._hover_timer = QTimer(self, singleShot=True, interval=150)
+        self._hover_timer.timeout.connect(self._show_wanted)
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(24, 24, 24, 24)
@@ -106,6 +128,7 @@ class LandingPage(QWidget):
             sec.addWidget(QLabel(label, objectName="shelfTitle"))
             shelf = Shelf()
             shelf.itemClicked.connect(self._shelf_clicked)
+            shelf.itemEntered.connect(self._shelf_hovered)
             sec.addWidget(shelf)
             self.shelves[key] = shelf
         self.sections.hide()
@@ -129,6 +152,7 @@ class LandingPage(QWidget):
 
     def set_sections(self, data: dict, load_poster):
         """Fill the rows from anilist.discover(); load_poster(url, apply) fetches covers."""
+        self._load = load_poster
         placeholder = QPixmap(SHELF_THUMB)
         placeholder.fill(QColor("#1a1b1d"))
         for key, shelf in self.shelves.items():
@@ -136,6 +160,7 @@ class LandingPage(QWidget):
             for card in data.get(key, []):
                 item = QListWidgetItem(QIcon(placeholder), "")  # poster only; title on hover
                 item.setData(Qt.ItemDataRole.UserRole, card["title"])
+                item.setData(BACKDROP_ROLE, card.get("backdrop"))
                 item.setSizeHint(shelf.gridSize())
                 score = f"  ·  {card['score']}%" if card.get("score") else ""
                 item.setToolTip(f"{card['title']}{score}")
@@ -143,6 +168,49 @@ class LandingPage(QWidget):
                 if card.get("poster"):
                     load_poster(card["poster"], lambda pm, it=item: it.setIcon(QIcon(_cover(pm))))
         self.sections.setVisible(any(s.count() for s in self.shelves.values()))
+        first = next((c.get("backdrop") for k, _ in SECTIONS for c in data.get(k, [])
+                      if c.get("backdrop")), None)
+        if first:
+            self._want = first
+            self._show_wanted()
+
+    # --- backdrop ---
+    def _shelf_hovered(self, item):
+        url = item.data(BACKDROP_ROLE)
+        if url and url != self._want:
+            self._want = url
+            self._hover_timer.start()  # debounce: don't fetch while sweeping across the row
+
+    def _show_wanted(self):
+        url = self._want
+        if url in self._blurred:
+            self._set_backdrop(self._blurred[url])
+        elif self._load:
+            self._load(url, lambda pm, u=url: self._backdrop_loaded(u, pm))
+
+    def _backdrop_loaded(self, url, pm):
+        self._blurred[url] = _blur(pm)
+        if url == self._want:  # still the one the user is looking at
+            self._set_backdrop(self._blurred[url])
+
+    def _set_backdrop(self, pm):
+        if pm.cacheKey() == self._bd.cacheKey():
+            return
+        self._bd_prev, self._fit_prev = self._bd, self._fit
+        self._bd = pm
+        self._fit = self._fitted(pm)
+        self._fade.stop()
+        self._fade.start()
+
+    def _on_fade(self, value):
+        self._t = value
+        self.update()
+
+    def _fitted(self, pm):
+        if pm.isNull():
+            return QPixmap()
+        return pm.scaled(self.size(), Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                         Qt.TransformationMode.SmoothTransformation)
 
     # --- internals ---
     def _submit(self):
@@ -176,21 +244,22 @@ class LandingPage(QWidget):
 
     def resizeEvent(self, ev):
         super().resizeEvent(ev)
-        if not self._bg.isNull():
-            self._scaled = self._bg.scaled(
-                self.size(), Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-                Qt.TransformationMode.SmoothTransformation)
+        self._fit = self._fitted(self._bd)
+        self._fit_prev = self._fitted(self._bd_prev)
 
     def paintEvent(self, ev):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         p.fillRect(self.rect(), QColor("#131415"))
-        if not self._scaled.isNull():
-            x = (self.width() - self._scaled.width()) // 2
-            y = (self.height() - self._scaled.height()) // 2
-            p.drawPixmap(x, y, self._scaled)
+        for pm, opacity in ((self._fit_prev, 1.0), (self._fit, self._t)):
+            if not pm.isNull() and opacity > 0:
+                p.setOpacity(opacity)
+                p.drawPixmap((self.width() - pm.width()) // 2,
+                             (self.height() - pm.height()) // 2, pm)
+        p.setOpacity(1.0)
+        # Darken so the logo and search stay readable; heaviest at the bottom.
         g = QLinearGradient(0, 0, 0, self.height())
-        g.setColorAt(0.0, QColor(19, 20, 21, 238))
-        g.setColorAt(0.5, QColor(19, 20, 21, 215))
-        g.setColorAt(1.0, QColor(19, 20, 21, 252))
+        g.setColorAt(0.0, QColor(19, 20, 21, 200))
+        g.setColorAt(0.5, QColor(19, 20, 21, 175))
+        g.setColorAt(1.0, QColor(19, 20, 21, 248))
         p.fillRect(self.rect(), g)

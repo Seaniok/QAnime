@@ -14,9 +14,10 @@ class FakeResponse:
         return self.data
 
 
-def media(english, romaji, poster="https://img.example/x.jpg", score=80):
+def media(english, romaji, poster="https://img.example/x.jpg", score=80, banner=None, big=None):
     return {"title": {"english": english, "romaji": romaji},
-            "coverImage": {"large": poster}, "averageScore": score}
+            "coverImage": {"large": poster, "extraLarge": big},
+            "bannerImage": banner, "averageScore": score}
 
 
 def test_discover(monkeypatch):
@@ -26,8 +27,10 @@ def test_discover(monkeypatch):
         sent["url"], sent["variables"] = url, json["variables"]
         return FakeResponse({"data": {
             "trending": {"media": [
-                media("Frieren: Beyond Journey's End", "Sousou no Frieren"),
-                media(None, "Kusuriya no Hitorigoto", score=None),  # no English title
+                media("Frieren: Beyond Journey's End", "Sousou no Frieren",
+                      banner="https://img.example/banner.jpg", big="https://img.example/big.jpg"),
+                media(None, "Kusuriya no Hitorigoto", score=None,   # no English title
+                      big="https://img.example/big.jpg"),           # no banner: big cover
                 media(None, None),                                  # no title at all: dropped
             ]},
             "popular": {"media": [media("Attack on Titan", "Shingeki no Kyojin", poster=None)]},
@@ -39,10 +42,12 @@ def test_discover(monkeypatch):
     assert sent == {"url": anilist.API, "variables": {"n": 5}}
     assert result == {
         "trending": [
-            {"title": "Frieren: Beyond Journey's End", "poster": "https://img.example/x.jpg", "score": 80},
-            {"title": "Kusuriya no Hitorigoto", "poster": "https://img.example/x.jpg", "score": None},
+            {"title": "Frieren: Beyond Journey's End", "poster": "https://img.example/x.jpg",
+             "backdrop": "https://img.example/banner.jpg", "score": 80},
+            {"title": "Kusuriya no Hitorigoto", "poster": "https://img.example/x.jpg",
+             "backdrop": "https://img.example/big.jpg", "score": None},
         ],
-        "popular": [{"title": "Attack on Titan", "poster": None, "score": 80}],
+        "popular": [{"title": "Attack on Titan", "poster": None, "backdrop": None, "score": 80}],
     }
 
 
