@@ -57,6 +57,7 @@ class MainWindow(QMainWindow):
 
         self.landing = LandingPage()
         self.landing.searchRequested.connect(self.do_search)
+        self.landing.trendingRequested.connect(self._load_discover)
         self.stack.addWidget(self.landing)
 
         # Page 1: results grid
@@ -136,15 +137,20 @@ class MainWindow(QMainWindow):
         rl.addLayout(controls)
 
         self.statusBar().showMessage("Ready")
-        self._load_discover()
 
-    # --- start page: trending / popular ---
+    # --- start page: trending (loaded only when the user opens it) ---
     def _load_discover(self):
-        job = run_async(
-            anilist.discover,
-            on_done=lambda data: self.landing.set_sections(data, self._load_poster),
-            on_error=lambda msg: self.statusBar().showMessage("Couldn't load trending anime", 5000),
-        )
+        def done(data):
+            if any(data.values()):
+                self.landing.set_sections(data, self._load_poster)
+            else:
+                failed()
+
+        def failed(*_):
+            self.landing.trending_failed()
+            self.statusBar().showMessage("Couldn't load trending anime. Try again in a moment.", 6000)
+
+        job = run_async(anilist.discover, on_done=done, on_error=failed)
         self._jobs.append(job)
         job.signals.finished.connect(lambda *_: self._jobs.remove(job) if job in self._jobs else None)
         job.signals.error.connect(lambda *_: self._jobs.remove(job) if job in self._jobs else None)

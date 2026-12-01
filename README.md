@@ -27,7 +27,7 @@
 
 ## Features
 
-- Start page with a **Trending now** row (from [AniList](https://anilist.co)): hover a poster to see its title and score and to blend its artwork into the background, click it to search for it
+- Clean start page with just a search box; click **Show trending** to open a **Trending now** row (from [AniList](https://anilist.co)): hover a poster to see its title and score and to blend its artwork into the background, click it to search for it
 - Search by title and browse results as a poster grid
 - See the cover and synopsis, then the full episode list
 - Double-click an episode to play it in `mpv`, with a **Sub / Dub** toggle
@@ -75,7 +75,7 @@ With uv you can skip the venv: `uv run qanime` and `uv run --extra dev pytest`. 
 
 ### Using it
 
-1. Type an anime title on the start page and press **Enter**, or click a poster in **Trending now**.
+1. Type an anime title on the start page and press **Enter**, or click **Show trending** and pick a poster.
 2. Click an anime in the results.
 3. Choose **Sub** or **Dub**, then **double-click** an episode (or select one and press **Play episode**).
 4. mpv opens and plays the stream. If something goes wrong, the status bar at the bottom says what happened.
@@ -96,7 +96,7 @@ With uv you can skip the venv: `uv run qanime` and `uv run --extra dev pytest`. 
    └─────┘
 ```
 
-0. **Start page**: `anilist.py` fetches the trending list from AniList's public GraphQL API (no key needed). It is only used for discovery: clicking a poster runs a normal search on the streaming site.
+0. **Start page**: when you click **Show trending**, `anilist.py` fetches the trending list from AniList's public GraphQL API (no key needed); until then the app doesn't contact AniList. It is only used for discovery: clicking a poster runs a normal search on the streaming site.
 1. **Search**: `hianime_search()` requests the site's search page (the query is URL-encoded, so titles like `Fate/Zero` or `Re:Zero` work) and parses the results with BeautifulSoup into title, link and numeric ID (at most 10 results).
 2. **Episodes**: `hianime_episodes()` calls the episode-list endpoint for that ID. The JSON holds an HTML fragment, parsed into `{id, number, title}`.
 3. **Servers**: `hianime_servers()` lists the video servers for the episode with the chosen type (`sub` or `dub`), base64-decodes each `data-hash` into an embed-page URL, and orders them best first (`ZokoAnime`, then its backup `ZokoStream`, then any others).
@@ -150,7 +150,7 @@ Scrapers depend on a site's exact markup and API. **If the site changes its doma
 | "The site returned an error (403)" or "unexpected response" | The site is blocking requests or has changed its API |
 | "No dub version is available for this episode" | Switch to **Sub**; not every episode has a dub |
 | "None of the servers … gave a playable stream" | The embed/encryption format changed, or the episode isn't uploaded yet |
-| Trending row doesn't appear | AniList is slow or unreachable; the rest of the app still works |
+| "Couldn't load trending anime" after clicking **Show trending** | AniList is slow or unreachable; click it again later. The rest of the app still works |
 | Video opens but won't play | The Referer or stream host changed; check the embed URL logic |
 
 ---

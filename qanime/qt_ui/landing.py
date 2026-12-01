@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QPushButton,
     QSizePolicy,
     QVBoxLayout,
     QWidget,
@@ -99,10 +100,13 @@ class Shelf(QListWidget):
 
 class LandingPage(QWidget):
     searchRequested = Signal(str)
+    trendingRequested = Signal()  # first time the Trending row is opened: please load it
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._played = False
+        self._requested = False  # trendingRequested already sent (and not failed)
+        self._have_data = False  # set_sections received at least one poster
 
         # Backdrop: the bundled start image; hovering a poster cross-fades to that
         # anime's blurred AniList banner, leaving the row fades back to the start image.
@@ -138,17 +142,25 @@ class LandingPage(QWidget):
         self.search.setClearButtonEnabled(True)
         self.search.returnPressed.connect(self._submit)
 
+        # Trending is opt-in: closed on every start; AniList is only contacted once opened.
+        self.trend_btn = QPushButton(objectName="trendToggle", checkable=True)
+        self.trend_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.trend_btn.toggled.connect(self._toggle_trending)
+        self._update_toggle_text()
+
         col.addWidget(logo)
         col.addSpacing(12)
         col.addWidget(self.search)
+        col.addSpacing(4)
+        col.addWidget(self.trend_btn, 0, Qt.AlignmentFlag.AlignLeft)
 
         outer.addWidget(self.content, 0, Qt.AlignmentFlag.AlignHCenter)
 
-        # Discovery rows, hidden until AniList data arrives.
+        # Discovery rows: only shown when opened and AniList data has arrived.
         self.sections = QWidget()
         self.sections.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         sec = QVBoxLayout(self.sections)
-        sec.setContentsMargins(0, 56, 0, 0)
+        sec.setContentsMargins(0, 32, 0, 0)
         sec.setSpacing(8)
         self.shelves = {}
         for key, label in SECTIONS:
@@ -184,6 +196,31 @@ class LandingPage(QWidget):
     def focus_search(self):
         self.search.setFocus()
 
+    def trending_failed(self):
+        """Loading failed: close the row so the next click tries again."""
+        self._requested = False
+        self.trend_btn.blockSignals(True)
+        self.trend_btn.setChecked(False)
+        self.trend_btn.blockSignals(False)
+        self._update_toggle_text()
+
+    def _toggle_trending(self, on):
+        if on and not self._requested:
+            self._requested = True
+            self.trendingRequested.emit()
+        if not on:
+            self._left_row()  # clear caption, back to the start image
+        self.sections.setVisible(on and self._have_data)
+        self._update_toggle_text()
+
+    def _update_toggle_text(self):
+        if not self.trend_btn.isChecked():
+            self.trend_btn.setText("Show trending  ▾")
+        elif self._have_data:
+            self.trend_btn.setText("Hide trending  ▴")
+        else:
+            self.trend_btn.setText("Loading trending…")
+
     def set_sections(self, data: dict, load_poster):
         """Fill the rows from anilist.discover(); load_poster(url, apply) fetches covers."""
         self._load = load_poster
@@ -200,7 +237,9 @@ class LandingPage(QWidget):
                 shelf.addItem(item)
                 if card.get("poster"):
                     load_poster(card["poster"], lambda pm, it=item: it.setIcon(QIcon(_cover(pm))))
-        self.sections.setVisible(any(s.count() for s in self.shelves.values()))
+        self._have_data = any(s.count() for s in self.shelves.values())
+        self.sections.setVisible(self._have_data and self.trend_btn.isChecked())
+        self._update_toggle_text()
 
     def _left_row(self):
         """Mouse left the row: clear the caption and fade back to the start image."""

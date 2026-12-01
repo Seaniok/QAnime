@@ -51,6 +51,11 @@ QLineEdit#heroSearch {
 }
 QLineEdit#heroSearch:focus { border-bottom: 1px solid #d9a441; }
 QLineEdit#heroSearch:disabled { color: #66686c; }
+QPushButton#trendToggle, QPushButton#trendToggle:checked {
+    background: transparent; color: #8c8e92; border: none;
+    padding: 4px 2px; font-weight: 400; font-size: 12px; text-align: left;
+}
+QPushButton#trendToggle:hover { background: transparent; color: #d9a441; }
 QLabel#shelfTitle {
     color: #8c8e92; font-size: 12px; font-weight: 600; letter-spacing: 1px;
 }
