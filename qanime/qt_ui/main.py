@@ -49,6 +49,8 @@ class MainWindow(QMainWindow):
         self.episodes = []
         self.poster_cache = {}
         self._jobs = []  # keep worker references alive
+        self._latest = {}  # tag -> number of the newest job with that tag (see _run)
+        self._current_anime = None
 
         self.stack = QStackedWidget()
         self.setCentralWidget(self.stack)
@@ -148,10 +150,25 @@ class MainWindow(QMainWindow):
         job.signals.error.connect(lambda *_: self._jobs.remove(job) if job in self._jobs else None)
 
     # --- helpers ---
-    def _run(self, fn, *args, on_done, busy=None):
+    def _run(self, fn, *args, on_done, busy=None, tag=None):
+        """Run fn in the background. Jobs with a tag are "latest wins": when a newer job
+        with the same tag has started, an older job's result or error is ignored."""
         if busy:
             self.statusBar().showMessage(busy)
-        job = run_async(fn, *args, on_done=on_done, on_error=self._error)
+        token = self._latest[tag] = self._latest.get(tag, 0) + 1
+
+        def is_current():
+            return tag is None or self._latest.get(tag) == token
+
+        def done(result):
+            if is_current():
+                on_done(result)
+
+        def error(msg):
+            if is_current():
+                self._error(msg)
+
+        job = run_async(fn, *args, on_done=done, on_error=error)
         self._jobs.append(job)
         job.signals.finished.connect(lambda *_: self._jobs.remove(job) if job in self._jobs else None)
         job.signals.error.connect(lambda *_: self._jobs.remove(job) if job in self._jobs else None)
@@ -162,12 +179,16 @@ class MainWindow(QMainWindow):
         if not query:
             return
         self.landing.set_busy(True)
-        self._run(anime_scrape.hianime_search, query,
+        self._run(anime_scrape.hianime_search, query, tag="search",
                   on_done=self._search_done, busy=f"Searching “{query}”…")
 
     def _goto(self, index):
         if self.stack.currentIndex() == index:
             return
+        # Finish any page fade still running; two at once fight over the same widget.
+        for anim in getattr(self, "_fade", ()):
+            anim.stop()
+        self.stack.setGraphicsEffect(None)
         eff = QGraphicsOpacityEffect(self.stack)
         self.stack.setGraphicsEffect(eff)
         out = QPropertyAnimation(eff, b"opacity", self)
@@ -226,14 +247,18 @@ class MainWindow(QMainWindow):
     # --- episodes ---
     def load_episodes(self, item):
         a = self.results[self.anime_list.row(item)]
+        self._current_anime = a
         self.title_lbl.setText(a["title"])
         self.meta_lbl.setText(a.get("description", ""))
         self.poster.clear()
         if a.get("poster"):
-            self._load_poster(a["poster"], self.poster.setPixmap)
+            # Only apply if the user hasn't moved on to another anime meanwhile.
+            self._load_poster(a["poster"], lambda pm, a=a: self.poster.setPixmap(pm)
+                              if self._current_anime is a else None)
+        self.episodes = []
         self.episode_list.clear()
         self._goto(2)
-        self._run(anime_scrape.hianime_episodes, a["id"],
+        self._run(anime_scrape.hianime_episodes, a["id"], tag="episodes",
                   on_done=self._episodes_done, busy="Loading episodes…")
 
     def _episodes_done(self, episodes):
@@ -255,25 +280,12 @@ class MainWindow(QMainWindow):
         ep = self.episodes[self.episode_list.row(item)]
         self.play_btn.setEnabled(False)
         kind = self.audio_group.checkedButton().property("kind")
-        self._run(self._resolve, ep["id"], kind, on_done=self._play_ready,
-                  busy=f"Resolving {kind} stream for episode {ep['number']}…")
+        self._run(anime_scrape.resolve_stream, ep["id"], kind, tag="play",
+                  on_done=self._play_ready,
+                  busy=f"Finding a {kind} stream for episode {ep['number']}…")
 
-    @staticmethod
-    def _resolve(ep_id, kind="sub"):
-        info = anime_scrape.hianime_download_m3u8(ep_id, kind)
-        if not info.get("embed_url"):
-            return None, f"No {kind} stream for this episode"
-        info = anime_scrape.extract_video_data(info)
-        if not info.get("m3u8_url"):
-            return None, "No m3u8 link"
-        return info, None
-
-    def _play_ready(self, result):
+    def _play_ready(self, info):
         self.play_btn.setEnabled(True)
-        info, err = result
-        if err:
-            self.statusBar().showMessage(err, 5000)
-            return
         p = urlparse(info["embed_url"])
         try:
             args = ["mpv", f"--http-header-fields=Referer: {p.scheme}://{p.netloc}/"]
@@ -282,12 +294,12 @@ class MainWindow(QMainWindow):
                 args.append("--sid=no")  # subs loaded but hidden; toggle with 'j'
             args.append(info["m3u8_url"])
             subprocess.Popen(args)
-            self.statusBar().showMessage("Playing in mpv", 5000)
+            self.statusBar().showMessage(f"Playing in mpv ({info['name']})", 5000)
         except FileNotFoundError:
             self.statusBar().showMessage("mpv not found on PATH", 8000)
 
     def _error(self, msg):
-        self.statusBar().showMessage(f"Error: {msg}", 8000)
+        self.statusBar().showMessage(msg, 10000)
         self.landing.set_busy(False)
         self.play_btn.setEnabled(True)
 
