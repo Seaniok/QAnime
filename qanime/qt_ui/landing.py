@@ -4,21 +4,51 @@ from PySide6.QtCore import (
     QEasingCurve,
     QParallelAnimationGroup,
     QPropertyAnimation,
+    QSize,
     Qt,
     QTimer,
     Signal,
 )
-from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPixmap
+from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPixmap
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QGraphicsOpacityEffect,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
 BG = Path(__file__).resolve().parents[1] / "resources" / "killua.jpg"
 ACCENT = QColor("#6c5ce7")
+SHELF_THUMB = QSize(100, 142)
+
+
+class Shelf(QListWidget):
+    """One horizontal, scrollable row of posters."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent, objectName="shelf")
+        self.setViewMode(QListWidget.ViewMode.IconMode)
+        self.setFlow(QListWidget.Flow.LeftToRight)
+        self.setWrapping(False)
+        self.setMovement(QListWidget.Movement.Static)
+        self.setIconSize(SHELF_THUMB)
+        self.setGridSize(QSize(SHELF_THUMB.width() + 20, SHELF_THUMB.height() + 46))
+        self.setWordWrap(True)
+        self.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setFixedHeight(self.gridSize().height() + 18)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def wheelEvent(self, ev):
+        # Let a normal (vertical) mouse wheel scroll the row sideways.
+        d = ev.angleDelta()
+        bar = self.horizontalScrollBar()
+        bar.setValue(bar.value() - (d.y() if abs(d.y()) > abs(d.x()) else d.x()))
+        ev.accept()
 
 
 class LandingPage(QWidget):
@@ -32,7 +62,7 @@ class LandingPage(QWidget):
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(24, 24, 24, 24)
-        outer.addStretch(5)
+        outer.addStretch(3)
 
         self.content = QWidget(objectName="heroContent")
         self.content.setFixedWidth(520)
@@ -53,7 +83,23 @@ class LandingPage(QWidget):
         col.addWidget(self.search)
 
         outer.addWidget(self.content, 0, Qt.AlignmentFlag.AlignHCenter)
-        outer.addStretch(6)
+
+        # Discovery rows, hidden until AniList data arrives.
+        self.sections = QWidget()
+        self.sections.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        sec = QVBoxLayout(self.sections)
+        sec.setContentsMargins(0, 28, 0, 0)
+        sec.setSpacing(6)
+        self.shelves = {}
+        for key, label in (("trending", "Trending now"), ("popular", "All-time popular")):
+            sec.addWidget(QLabel(label, objectName="shelfTitle"))
+            shelf = Shelf()
+            shelf.itemClicked.connect(self._shelf_clicked)
+            sec.addWidget(shelf)
+            self.shelves[key] = shelf
+        self.sections.hide()
+        outer.addWidget(self.sections)
+        outer.addStretch(3)
 
         self._opacity = QGraphicsOpacityEffect(self.content)
         self._opacity.setOpacity(0.0)
@@ -62,6 +108,7 @@ class LandingPage(QWidget):
     # --- public ---
     def set_busy(self, busy: bool):
         self.search.setEnabled(not busy)
+        self.sections.setEnabled(not busy)
         self.search.setPlaceholderText("Searching…" if busy else "Title to search for")
         if not busy:
             self.search.setFocus()
@@ -69,11 +116,36 @@ class LandingPage(QWidget):
     def focus_search(self):
         self.search.setFocus()
 
+    def set_sections(self, data: dict, load_poster):
+        """Fill the rows from anilist.discover(); load_poster(url, apply) fetches covers."""
+        placeholder = QPixmap(SHELF_THUMB)
+        placeholder.fill(QColor("#1a1b1d"))
+        for key, shelf in self.shelves.items():
+            shelf.clear()
+            for card in data.get(key, []):
+                title = card["title"]
+                short = title if len(title) <= 30 else title[:28].rstrip() + "…"  # fits 2 lines
+                item = QListWidgetItem(QIcon(placeholder), short)
+                item.setData(Qt.ItemDataRole.UserRole, card["title"])
+                item.setSizeHint(shelf.gridSize())
+                item.setTextAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+                score = f"  ·  {card['score']}%" if card.get("score") else ""
+                item.setToolTip(f"{card['title']}{score}")
+                shelf.addItem(item)
+                if card.get("poster"):
+                    load_poster(card["poster"], lambda pm, it=item: it.setIcon(QIcon(pm)))
+        self.sections.setVisible(any(s.count() for s in self.shelves.values()))
+
     # --- internals ---
     def _submit(self):
         q = self.search.text().strip()
         if q:
             self.searchRequested.emit(q)
+
+    def _shelf_clicked(self, item):
+        title = item.data(Qt.ItemDataRole.UserRole)
+        self.search.setText(title)
+        self.searchRequested.emit(title)
 
     def showEvent(self, ev):
         super().showEvent(ev)

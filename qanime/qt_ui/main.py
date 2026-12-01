@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from qanime import anime_scrape
+from qanime import anilist, anime_scrape
 from qanime.qt_ui.landing import LandingPage
 from qanime.qt_ui.workers import run_async
 
@@ -134,6 +134,18 @@ class MainWindow(QMainWindow):
         rl.addLayout(controls)
 
         self.statusBar().showMessage("Ready")
+        self._load_discover()
+
+    # --- start page: trending / popular ---
+    def _load_discover(self):
+        job = run_async(
+            anilist.discover,
+            on_done=lambda data: self.landing.set_sections(data, self._load_poster),
+            on_error=lambda msg: self.statusBar().showMessage("Couldn't load trending anime", 5000),
+        )
+        self._jobs.append(job)
+        job.signals.finished.connect(lambda *_: self._jobs.remove(job) if job in self._jobs else None)
+        job.signals.error.connect(lambda *_: self._jobs.remove(job) if job in self._jobs else None)
 
     # --- helpers ---
     def _run(self, fn, *args, on_done, busy=None):

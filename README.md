@@ -27,6 +27,7 @@
 
 ## Features
 
+- Start page with **Trending now** and **All-time popular** rows (from [AniList](https://anilist.co)); click a poster to search for it
 - Search by title and browse results as a poster grid
 - See the cover and synopsis, then the full episode list
 - Double-click an episode to play it in `mpv` (sub)

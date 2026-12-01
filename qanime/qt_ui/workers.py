@@ -17,11 +17,15 @@ class Worker(QRunnable):
 
     def run(self):
         try:
-            result = self.fn(*self.args)
-        except Exception as e:  # noqa: BLE001
-            self.signals.error.emit(str(e))
-            return
-        self.signals.finished.emit(result)
+            try:
+                result = self.fn(*self.args)
+            except Exception as e:  # noqa: BLE001
+                self.signals.error.emit(str(e))
+                return
+            self.signals.finished.emit(result)
+        except RuntimeError:
+            # The window was closed while this job was still running; nobody is listening.
+            pass
 
 
 def run_async(fn, *args, on_done=None, on_error=None):
