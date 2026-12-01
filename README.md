@@ -27,10 +27,12 @@
 
 ## Features
 
-- Start page with a **Trending now** row (from [AniList](https://anilist.co)); click a poster to search for it
+- Start page with a **Trending now** row (from [AniList](https://anilist.co)): hover a poster to see its title and score and to blend its artwork into the background, click it to search for it
 - Search by title and browse results as a poster grid
 - See the cover and synopsis, then the full episode list
-- Double-click an episode to play it in `mpv` (sub)
+- Double-click an episode to play it in `mpv`, with a **Sub / Dub** toggle
+- If the main video server doesn't have an episode, the backup server is tried automatically
+- Clear messages when something goes wrong (site down, timeout, no dub available, …) instead of empty results
 - Dark UI; network calls run in background threads, so the window never freezes
 
 Inspired by [ani-cli](https://github.com/pystardust/ani-cli).
@@ -69,12 +71,14 @@ qanime            # or: python -m qanime
 pytest
 ```
 
+With uv you can skip the venv: `uv run qanime` and `uv run --extra dev pytest`. To make the global `qanime` command run your working copy (edits show up on the next start), run `uv tool install --force --editable .` in the project folder.
+
 ### Using it
 
-1. Type an anime title on the start page and press **Enter**.
+1. Type an anime title on the start page and press **Enter**, or click a poster in **Trending now**.
 2. Click an anime in the results.
-3. **Double-click** an episode, or select one and press **Play episode**.
-4. mpv opens and plays the stream. If nothing is found, the status bar says `No stream found` or `No m3u8 link`.
+3. Choose **Sub** or **Dub**, then **double-click** an episode (or select one and press **Play episode**).
+4. mpv opens and plays the stream. If something goes wrong, the status bar at the bottom says what happened.
 
 ---
 
@@ -92,13 +96,14 @@ pytest
    └─────┘
 ```
 
-1. **Search**: `hianime_search()` requests the site's search page and parses the results with BeautifulSoup into title, link and numeric ID (at most 9 results).
+0. **Start page**: `anilist.py` fetches the trending list from AniList's public GraphQL API (no key needed). It is only used for discovery: clicking a poster runs a normal search on the streaming site.
+1. **Search**: `hianime_search()` requests the site's search page (the query is URL-encoded, so titles like `Fate/Zero` or `Re:Zero` work) and parses the results with BeautifulSoup into title, link and numeric ID (at most 10 results).
 2. **Episodes**: `hianime_episodes()` calls the episode-list endpoint for that ID. The JSON holds an HTML fragment, parsed into `{id, number, title}`.
-3. **Servers**: `hianime_download_m3u8()` lists the video servers for the episode, picks `sub` or `dub` (the UI uses `sub`), and base64-decodes the `data-hash` into an embed-page URL.
-4. **Stream extraction**: `extract_video_data()` loads the embed page with a matching `Referer`, base64-decodes the obfuscated `window.__P` blob and XOR-decrypts it with a fixed key. The result contains the direct `.m3u8` (HLS) URL.
+3. **Servers**: `hianime_servers()` lists the video servers for the episode with the chosen type (`sub` or `dub`), base64-decodes each `data-hash` into an embed-page URL, and orders them best first (`ZokoAnime`, then its backup `ZokoStream`, then any others).
+4. **Stream extraction**: `extract_video_data()` loads an embed page with a matching `Referer`, base64-decodes the obfuscated `window.__P` blob and XOR-decrypts it with a fixed key. The result contains the direct `.m3u8` (HLS) URL and subtitle tracks. `resolve_stream()` tries each server in order until one gives a playable link.
 5. **Playback**: the UI starts `mpv` with the m3u8 URL and a `--http-header-fields=Referer: ...` argument, because the video host rejects requests without it.
 
-Slow steps (search, posters, episodes, resolving the stream) run through `workers.py`, which runs them on a background thread pool and reports back to the window.
+Network problems are raised as `ScrapeError` with a message meant for the user, which the window shows in its status bar. Slow steps (search, posters, episodes, resolving the stream) run through `workers.py` on a background thread pool. If you click something new before an older request finishes, the older reply is ignored.
 
 ### Project layout
 
@@ -106,14 +111,16 @@ Slow steps (search, posters, episodes, resolving the stream) run through `worker
 QAnime/
 ├── qanime/
 │   ├── __main__.py        # entry point: python -m qanime
-│   ├── anime_scrape.py    # all scraping and decoding logic
+│   ├── anime_scrape.py    # all scraping and decoding logic, server fallback
+│   ├── anilist.py         # trending list for the start page
 │   ├── config.py          # base URL, endpoints, User-Agent
-│   ├── resources/         # background image
+│   ├── resources/         # fallback background image
 │   └── qt_ui/
 │       ├── main.py        # main window: results, episodes, mpv launch
-│       ├── landing.py     # start page with the search box
+│       ├── landing.py     # start page: search box, trending row, backdrop
 │       ├── workers.py     # background threads for network calls
 │       └── style.qss      # theme
+├── tests/                 # pytest tests (no network needed)
 ├── docs/screenshots/      # images used in this README
 └── pyproject.toml         # dependencies and the `qanime` command
 ```
@@ -139,8 +146,11 @@ Scrapers depend on a site's exact markup and API. **If the site changes its doma
 |---|---|
 | "mpv not found" on startup or in the status bar | mpv isn't installed or isn't on `PATH`; install it and restart QAnime |
 | `ModuleNotFoundError` | Reinstall with `uv tool install --force git+https://github.com/Seaniok/QAnime`, or `pip install -e .` in your dev venv |
-| Search returns nothing | Site is down, blocked in your region, or the domain in `config.py` changed |
-| `No stream found` / `No m3u8 link` | The server/embed format changed, or that episode has no `sub` stream |
+| "Couldn't connect to the site" / "took too long to respond" | Your connection, or the site is down or blocked in your region. If it lasts, the domain may have changed: update `BASE_API` in `config.py` |
+| "The site returned an error (403)" or "unexpected response" | The site is blocking requests or has changed its API |
+| "No dub version is available for this episode" | Switch to **Sub**; not every episode has a dub |
+| "None of the servers … gave a playable stream" | The embed/encryption format changed, or the episode isn't uploaded yet |
+| Trending row doesn't appear | AniList is slow or unreachable; the rest of the app still works |
 | Video opens but won't play | The Referer or stream host changed; check the embed URL logic |
 
 ---
