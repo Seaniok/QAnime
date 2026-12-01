@@ -51,13 +51,18 @@ def hianime_search(anime: str) -> list:
     r = _get(c.SEARCH_API % quote_plus(anime))
     content = BeautifulSoup(r.text, "html.parser")
     anime_list = []
-    for anime_item in content.find_all("h3", class_="film-name")[:10]:
-        anime_title = anime_item.find("a")["title"]
-        anime_link = anime_item.find("a")["href"]
+    # Only real result cards (.flw-item). The page's sidebar ("Top viewed" charts) uses the
+    # same h3.film-name markup, so searching for h3 alone mixed in unrelated popular titles.
+    for card in content.select(".flw-item"):
+        heading = card.find("h3", class_="film-name")
+        link = heading.find("a") if heading else None
+        if not link or not link.get("href"):
+            continue
+        anime_title = link.get("title") or link.get_text(strip=True)
+        anime_link = link["href"]
         anime_id = anime_link.split("-")[-1]
-        card = anime_item.find_parent(class_="flw-item")
-        img = card.find("img") if card else None
-        desc = card.find(class_="description") if card else None
+        img = card.find("img")
+        desc = card.find(class_="description")
         anime_list.append({
             "title": anime_title,
             "link": anime_link,
@@ -65,6 +70,8 @@ def hianime_search(anime: str) -> list:
             "poster": (img.get("data-src") or img.get("src")) if img else None,
             "description": desc.get_text(strip=True) if desc else "",
         })
+        if len(anime_list) == 10:
+            break
     return anime_list
 
 

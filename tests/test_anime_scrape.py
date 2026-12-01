@@ -90,7 +90,11 @@ HIANIME_SEARCH_HTML = """
         <a title="Attack on Titan Season 2" href="/attack-on-titan-season-2-113">AoT S2</a>
     </h3>
 </div>
-<h3 class="film-name"><a title="No Card" href="/no-card-999">No Card</a></h3>
+<div id="top-viewed-day" class="anif-block-chart">
+    <ul class="ulclear"><li class="item-top"><div class="film-detail">
+        <h3 class="film-name"><a title="One Piece" href="/one-piece-100">One Piece</a></h3>
+    </div></li></ul>
+</div>
 """
 
 
@@ -112,14 +116,15 @@ def test_hianime_search(monkeypatch):
             "poster": "https://img.example/aot2.jpg",  # falls back to src
             "description": "",
         },
-        {
-            "title": "No Card",
-            "link": "/no-card-999",
-            "id": "999",
-            "poster": None,
-            "description": "",
-        },
+        # the sidebar's "Top viewed" One Piece is not a search result
     ]
+
+
+def test_hianime_search_caps_at_ten(monkeypatch):
+    card = '<div class="flw-item"><h3 class="film-name"><a title="T{0}" href="/t-{0}">T</a></h3></div>'
+    page = "".join(card.format(i) for i in range(15))
+    monkeypatch.setattr(requests, "get", lambda *a, **k: FakeResponse(text=page))
+    assert [a["id"] for a in anime_scrape.hianime_search("t")] == [str(i) for i in range(10)]
 
 
 def test_hianime_search_encodes_query(monkeypatch):
