@@ -284,8 +284,13 @@ class LandingPage(QWidget):
     def _fitted(self, pm):
         if pm.isNull():
             return QPixmap()
-        return pm.scaled(self.size(), Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-                         Qt.TransformationMode.SmoothTransformation)
+        # Scale to physical pixels (2x on Retina), otherwise Qt stretches a half-size
+        # image and the background looks soft no matter how sharp the source is.
+        dpr = self.devicePixelRatioF()
+        out = pm.scaled(self.size() * dpr, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                        Qt.TransformationMode.SmoothTransformation)
+        out.setDevicePixelRatio(dpr)
+        return out
 
     # --- internals ---
     def _submit(self):
@@ -329,8 +334,9 @@ class LandingPage(QWidget):
         for pm, opacity in ((self._fit_prev, 1.0), (self._fit, self._t)):
             if not pm.isNull() and opacity > 0:
                 p.setOpacity(opacity)
-                p.drawPixmap((self.width() - pm.width()) // 2,
-                             (self.height() - pm.height()) // 2, pm)
+                size = pm.deviceIndependentSize()  # in points, like self.width()
+                p.drawPixmap(int((self.width() - size.width()) // 2),
+                             int((self.height() - size.height()) // 2), pm)
         p.setOpacity(1.0)
         # Darken so the logo and search stay readable; heaviest at the bottom.
         g = QLinearGradient(0, 0, 0, self.height())
