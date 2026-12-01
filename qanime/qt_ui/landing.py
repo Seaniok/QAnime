@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-BG = Path(__file__).resolve().parents[1] / "resources" / "zangetsu.jpg"
+BG = Path(__file__).resolve().parents[1] / "resources" / "hole_bleach.jpg"
 ACCENT = QColor("#6c5ce7")
 SHELF_THUMB = QSize(88, 125)
 # Rows shown on the start page; add ("popular", "All-time popular") for a second row.
@@ -41,7 +41,7 @@ def _caption(card: dict) -> str:
     return html.escape(card["title"]) + extra
 
 
-def _dimmed(pm: QPixmap, alpha: int = 150) -> QPixmap:
+def _dimmed(pm: QPixmap, alpha: int = 120) -> QPixmap:
     """Darken a sharp image (the start image) so its lines don't fight the text.
     Blurred banners don't need this; the shared overlay in paintEvent is enough for them."""
     out = QPixmap(pm)
