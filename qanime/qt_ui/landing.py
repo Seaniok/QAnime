@@ -23,7 +23,18 @@ from PySide6.QtWidgets import (
 
 BG = Path(__file__).resolve().parents[1] / "resources" / "killua.jpg"
 ACCENT = QColor("#6c5ce7")
-SHELF_THUMB = QSize(100, 142)
+SHELF_THUMB = QSize(88, 125)
+# Rows shown on the start page; add ("popular", "All-time popular") for a second row.
+SECTIONS = (("trending", "Trending now"),)
+
+
+def _cover(pm: QPixmap) -> QPixmap:
+    """Scale and center-crop a poster to exactly SHELF_THUMB, so the row stays even."""
+    scaled = pm.scaled(SHELF_THUMB, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                       Qt.TransformationMode.SmoothTransformation)
+    x = (scaled.width() - SHELF_THUMB.width()) // 2
+    y = (scaled.height() - SHELF_THUMB.height()) // 2
+    return scaled.copy(x, y, SHELF_THUMB.width(), SHELF_THUMB.height())
 
 
 class Shelf(QListWidget):
@@ -36,11 +47,11 @@ class Shelf(QListWidget):
         self.setWrapping(False)
         self.setMovement(QListWidget.Movement.Static)
         self.setIconSize(SHELF_THUMB)
-        self.setGridSize(QSize(SHELF_THUMB.width() + 20, SHELF_THUMB.height() + 46))
-        self.setWordWrap(True)
+        self.setGridSize(QSize(SHELF_THUMB.width() + 14, SHELF_THUMB.height() + 14))
         self.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.setFixedHeight(self.gridSize().height() + 18)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setFixedHeight(self.gridSize().height() + 4)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
     def wheelEvent(self, ev):
@@ -62,7 +73,7 @@ class LandingPage(QWidget):
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(24, 24, 24, 24)
-        outer.addStretch(3)
+        outer.addStretch(5)
 
         self.content = QWidget(objectName="heroContent")
         self.content.setFixedWidth(520)
@@ -88,10 +99,10 @@ class LandingPage(QWidget):
         self.sections = QWidget()
         self.sections.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         sec = QVBoxLayout(self.sections)
-        sec.setContentsMargins(0, 28, 0, 0)
-        sec.setSpacing(6)
+        sec.setContentsMargins(0, 56, 0, 0)
+        sec.setSpacing(8)
         self.shelves = {}
-        for key, label in (("trending", "Trending now"), ("popular", "All-time popular")):
+        for key, label in SECTIONS:
             sec.addWidget(QLabel(label, objectName="shelfTitle"))
             shelf = Shelf()
             shelf.itemClicked.connect(self._shelf_clicked)
@@ -99,7 +110,7 @@ class LandingPage(QWidget):
             self.shelves[key] = shelf
         self.sections.hide()
         outer.addWidget(self.sections)
-        outer.addStretch(3)
+        outer.addStretch(4)
 
         self._opacity = QGraphicsOpacityEffect(self.content)
         self._opacity.setOpacity(0.0)
@@ -123,17 +134,14 @@ class LandingPage(QWidget):
         for key, shelf in self.shelves.items():
             shelf.clear()
             for card in data.get(key, []):
-                title = card["title"]
-                short = title if len(title) <= 30 else title[:28].rstrip() + "…"  # fits 2 lines
-                item = QListWidgetItem(QIcon(placeholder), short)
+                item = QListWidgetItem(QIcon(placeholder), "")  # poster only; title on hover
                 item.setData(Qt.ItemDataRole.UserRole, card["title"])
                 item.setSizeHint(shelf.gridSize())
-                item.setTextAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
                 score = f"  ·  {card['score']}%" if card.get("score") else ""
                 item.setToolTip(f"{card['title']}{score}")
                 shelf.addItem(item)
                 if card.get("poster"):
-                    load_poster(card["poster"], lambda pm, it=item: it.setIcon(QIcon(pm)))
+                    load_poster(card["poster"], lambda pm, it=item: it.setIcon(QIcon(_cover(pm))))
         self.sections.setVisible(any(s.count() for s in self.shelves.values()))
 
     # --- internals ---

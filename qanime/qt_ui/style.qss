@@ -55,13 +55,9 @@ QLabel#shelfTitle {
     color: #8c8e92; font-size: 12px; font-weight: 600; letter-spacing: 1px;
 }
 QListWidget#shelf { border-top: none; padding: 0; }
-QListWidget#shelf::item { padding: 4px; font-size: 12px; }
-QListWidget#shelf::item:selected { background: transparent; color: #e7e4dd; }
-QListWidget#shelf::item:hover { background: #1c1e20; color: #d9a441; }
-QListWidget#shelf QScrollBar:horizontal { height: 6px; background: transparent; margin: 0 2px; }
-QListWidget#shelf QScrollBar::handle:horizontal { background: #2b2d30; border-radius: 3px; min-width: 40px; }
-QListWidget#shelf QScrollBar::handle:horizontal:hover { background: #404347; }
-QListWidget#shelf QScrollBar::add-line, QListWidget#shelf QScrollBar::sub-line { width: 0; }
+QListWidget#shelf::item { padding: 3px; border-radius: 4px; }
+QListWidget#shelf::item:selected { background: transparent; }
+QListWidget#shelf::item:hover { background: #d9a441; }
 
 /* Navigation */
 QPushButton#backBtn {
