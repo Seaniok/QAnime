@@ -1,3 +1,4 @@
+import html
 from pathlib import Path
 
 from PySide6.QtCore import (
@@ -18,6 +19,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -28,6 +30,14 @@ SHELF_THUMB = QSize(88, 125)
 # Rows shown on the start page; add ("popular", "All-time popular") for a second row.
 SECTIONS = (("trending", "Trending now"),)
 BACKDROP_ROLE = Qt.ItemDataRole.UserRole + 1
+CAPTION_ROLE = Qt.ItemDataRole.UserRole + 2
+
+
+def _caption(card: dict) -> str:
+    """'Title · 80%' as rich text, with the score muted."""
+    score = card.get("score")
+    extra = f'<span style="color:#8c8e92">&nbsp;&nbsp;·&nbsp;&nbsp;{score}%</span>' if score else ""
+    return html.escape(card["title"]) + extra
 
 
 def _blur(pm: QPixmap) -> QPixmap:
@@ -131,6 +141,12 @@ class LandingPage(QWidget):
             shelf.itemEntered.connect(self._shelf_hovered)
             sec.addWidget(shelf)
             self.shelves[key] = shelf
+        # Names the hovered poster; fixed height so the layout never jumps.
+        self.caption = QLabel("", objectName="shelfCaption", textFormat=Qt.TextFormat.RichText)
+        self.caption.setFixedHeight(28)
+        # Long titles are clipped instead of forcing the window wider.
+        self.caption.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        sec.addWidget(self.caption)
         self.sections.hide()
         outer.addWidget(self.sections)
         outer.addStretch(4)
@@ -158,24 +174,25 @@ class LandingPage(QWidget):
         for key, shelf in self.shelves.items():
             shelf.clear()
             for card in data.get(key, []):
-                item = QListWidgetItem(QIcon(placeholder), "")  # poster only; title on hover
+                item = QListWidgetItem(QIcon(placeholder), "")  # poster only; caption on hover
                 item.setData(Qt.ItemDataRole.UserRole, card["title"])
                 item.setData(BACKDROP_ROLE, card.get("backdrop"))
+                item.setData(CAPTION_ROLE, _caption(card))
                 item.setSizeHint(shelf.gridSize())
-                score = f"  ·  {card['score']}%" if card.get("score") else ""
-                item.setToolTip(f"{card['title']}{score}")
                 shelf.addItem(item)
                 if card.get("poster"):
                     load_poster(card["poster"], lambda pm, it=item: it.setIcon(QIcon(_cover(pm))))
         self.sections.setVisible(any(s.count() for s in self.shelves.values()))
-        first = next((c.get("backdrop") for k, _ in SECTIONS for c in data.get(k, [])
-                      if c.get("backdrop")), None)
+        first = next((c for k, _ in SECTIONS for c in data.get(k, [])), None)
         if first:
-            self._want = first
-            self._show_wanted()
+            self.caption.setText(_caption(first))
+            if first.get("backdrop"):
+                self._want = first["backdrop"]
+                self._show_wanted()
 
-    # --- backdrop ---
+    # --- backdrop + caption ---
     def _shelf_hovered(self, item):
+        self.caption.setText(item.data(CAPTION_ROLE))
         url = item.data(BACKDROP_ROLE)
         if url and url != self._want:
             self._want = url

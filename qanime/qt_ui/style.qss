@@ -54,6 +54,10 @@ QLineEdit#heroSearch:disabled { color: #66686c; }
 QLabel#shelfTitle {
     color: #8c8e92; font-size: 12px; font-weight: 600; letter-spacing: 1px;
 }
+QLabel#shelfCaption {
+    font-family: "Iowan Old Style", Georgia, "Times New Roman", serif;
+    font-size: 17px; padding-left: 8px;
+}
 QListWidget#shelf { border-top: none; padding: 0; }
 QListWidget#shelf::item { padding: 3px; border-radius: 4px; }
 QListWidget#shelf::item:selected { background: transparent; }
